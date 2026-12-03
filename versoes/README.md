@@ -6,3 +6,4 @@ O `index.html` na raiz é sempre a versão mais recente e traz a data/hora na ta
 | Versão | Arquivo |
 |---|---|
 | 2026-12-03 10:49 | [index_2026-12-03_1049.html](index_2026-12-03_1049.html) |
+| 2026-12-03 11:04 | [index_2026-12-03_1104.html](index_2026-12-03_1104.html) |
