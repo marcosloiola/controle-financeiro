@@ -1,0 +1,8 @@
+# Histórico de versões
+
+Cada publicação do relatório gera uma cópia em `versoes/index_AAAA-MM-DD_HHMM.html` (horário de Brasília).
+O `index.html` na raiz é sempre a versão mais recente e traz a data/hora na tag `<meta name="versao">`.
+
+| Versão | Arquivo |
+|---|---|
+| 2026-12-03 10:49 | [index_2026-12-03_1049.html](index_2026-12-03_1049.html) |
