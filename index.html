@@ -2,8 +2,8 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="2026-12-06 09:10 (America/Sao_Paulo)">
-<!-- versao: 2026-12-06 09:10 -->
+<meta name="versao" content="2026-12-06 14:40 (America/Sao_Paulo)">
+<!-- versao: 2026-12-06 14:40 -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Relatório de Custo de Vida — 2026</title>
 <script>/*!
@@ -40,6 +40,15 @@
     --critical-bg: #fbe6e6;
   }
 
+
+  .sk-card { padding: 14px 16px 12px 16px; }
+  .sk-head { display:flex; justify-content:space-between; gap:12px; font-size:11px; color:var(--muted); margin-bottom:8px; }
+  .sk-host svg { display:block; max-width:100%; height:auto; }
+  .sk-flow { opacity:.22; transition: opacity .15s; }
+  .sk-flow:hover { opacity:.45; }
+  .sk-t { fill: var(--text-primary); font-weight:600; }
+  .sk-v { fill: var(--text-secondary); font-weight:400; }
+  .sk-neg { fill: var(--critical); }
   .yc-card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px 14px 20px; margin-bottom: 20px; }
   .yc-select { appearance: none; -webkit-appearance: none; font: inherit; font-size: 14px; padding: 8px 34px 8px 12px; border: 2px solid var(--series-1); border-radius: 8px; background: var(--surface-1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%230b0b0b' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center; color: var(--text-primary); min-width: 220px; margin-bottom: 14px; }
   .yc-wrap { position: relative; }
@@ -398,6 +407,7 @@ function monthPanelHTML(m) {
 
   return `
     ${kpiRow}
+    ${sankeyHostHTML('sk-' + key, sankeySpec(m), 'Renda do mês (aba Visão Geral) → reserva de investimento, despesas das categorias com orçamento mensal e sobra (ou déficit). À direita, as despesas por categoria. Carro, Viagem e Elevah ficam fora, como no resto da aba.' + (m.is_current ? ' Mês em andamento: usa o total já lançado, inclusive recorrentes e parcelas com data futura.' : ''))}
     <div class="panel-title">Orçamento vs. gasto lançado, por categoria</div>
     <div class="chart-card"><canvas id="chart-budget-${key}" height="90"></canvas></div>
 
@@ -724,6 +734,7 @@ function yearPanelHTML(ano) {
   return `
     ${kpiRow}
     ${resumoConsolidado}
+    ${sankeyHostHTML('sk-ano', sankeyYearSpec(ano), 'Renda acumulada do ano fiscal até o mês atual → reserva de investimento acumulada, despesas das categorias com orçamento mensal e sobra (ou déficit). Carro, Viagem e Elevah (orçamento anual) ficam fora.')}
     ${barChartSection}
     ${monthGrid}
     ${table}
@@ -1014,6 +1025,114 @@ function setupTransactionFilters(m) {
   applyFilters();
 }
 
+
+// ===== Fluxo da renda (Sankey em SVG) =====
+const SK = {};
+function sankeySpec(m) {
+  return {
+    renda: m.receita_total, reserva: m.reserva_investimento_mes, despesas: m.total_gasto_logado,
+    cats: m.categorias.map(c => ({ nome: c.categoria, v: c.gasto_total_logado })),
+    periodo: m.nome + (m.is_current ? ` (até ${brDate(REPORT.today)})` : '')
+  };
+}
+function sankeyYearSpec(a) {
+  return {
+    renda: a.toda_receita, reserva: a.reserva_acumulada_ate_mes_atual, despesas: a.gasto_acumulado_meses_com_dados,
+    cats: a.categorias.map(c => ({ nome: c.categoria, v: c.gasto_acumulado })),
+    periodo: `Abril a ${a.mes_atual_label} (acumulado)`
+  };
+}
+function sankeyHostHTML(id, spec, note) {
+  SK[id] = spec;
+  return `
+    <div class="panel-title">Para onde foi a renda</div>
+    <div class="panel-note">${note}</div>
+    <div class="yc-card sk-card"><div class="sk-head"><span>Fluxo · ${spec.periodo}</span><span>escala ampliada nas categorias pequenas</span></div><div class="sk-host" id="${id}"></div></div>`;
+}
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+function sankeySVG(sp, W) {
+  const narrow = W < 620, fs = narrow ? 11 : 12.5, fs2 = narrow ? 10 : 11.5;
+  const H = narrow ? 470 : 500, T0 = 10, PH = H - 20, bw = 10;
+  const xL = 0, xM = Math.round(W * (narrow ? 0.40 : 0.44)), xR = W - bw;
+  const pct = (v, base) => (base > 0 ? Math.round(v / base * 100) : 0) + '%';
+  const R = sp.renda, RES = sp.reserva, D = sp.despesas;
+  const sobra = R - RES - D, def = sobra < 0 ? -sobra : 0;
+  // colunas da esquerda e do meio
+  const left = [{ k: 'renda', nome: 'Renda', v: R, c: '#8fae7e' }];
+  if (def > 0) left.push({ k: 'def', nome: 'Déficit', v: def, c: 'var(--critical)' });
+  const mid = [{ k: 'res', nome: narrow ? 'Reserva' : 'Reserva / investimento', v: RES, c: '#5b86c4' }, { k: 'desp', nome: 'Despesas', v: D, c: '#a85a32' }];
+  if (sobra > 0) mid.push({ k: 'sobra', nome: 'Sobra', v: sobra, c: '#8a9a86' });
+  const tot = R + def, gap = 14;
+  const kL = (PH - gap * (left.length - 1)) / tot, kM = (PH - gap * (mid.length - 1)) / tot;
+  let y = T0; left.forEach(n => { n.y = y; n.h = n.v * kL; y += n.h + gap; n.out = n.y; });
+  y = T0; mid.forEach(n => { n.y = y; n.h = n.v * kM; y += n.h + gap; n.in = n.y; n.out = n.y; });
+  const flowsLM = [];
+  const L0 = left[0], md = Object.fromEntries(mid.map(n => [n.k, n]));
+  flowsLM.push([L0, md.res, RES]);
+  flowsLM.push([L0, md.desp, def > 0 ? R - RES : D]);
+  if (sobra > 0) flowsLM.push([L0, md.sobra, sobra]);
+  if (def > 0) flowsLM.push([left[1], md.desp, def]);
+  // coluna da direita: categorias de despesa
+  const pos = sp.cats.filter(c => c.v > 0).sort((a, b) => b.v - a.v);
+  const MAXN = narrow ? 7 : 9;
+  let top = pos.slice(0, MAXN), outras = D - top.reduce((s, c) => s + c.v, 0);
+  while (outras < 0 && top.length) { top.pop(); outras = D - top.reduce((s, c) => s + c.v, 0); }
+  const nOut = pos.length - top.length;
+  const right = top.map(c => ({ nome: c.nome, v: c.v }));
+  if (outras > 0.5 && nOut > 0) right.push({ nome: `Outras ${nOut} categorias`, v: outras, outras: true });
+  const gR = 7, minH = narrow ? 15 : 17, avail = PH - gR * (right.length - 1);
+  let fixed = new Set(), hs;
+  for (let it = 0; it < 6; it++) {
+    const free = right.filter((_, i) => !fixed.has(i)).reduce((s, n) => s + n.v, 0);
+    const room = avail - fixed.size * minH;
+    hs = right.map((n, i) => fixed.has(i) ? minH : n.v / free * room);
+    let ch = false; hs.forEach((h, i) => { if (!fixed.has(i) && h < minH) { fixed.add(i); ch = true; } });
+    if (!ch) break;
+  }
+  y = T0; right.forEach((n, i) => { n.h = hs[i]; n.y = y; y += n.h + gR; });
+  const desp = md.desp, kD = desp.h / Math.max(D, 1);
+  let so = desp.y;
+  const flowsMR = right.map(n => { const sh = n.v * kD; const f = { sy: so, sh, ty: n.y, th: n.h, n }; so += sh; return f; });
+  const rib = (x0, y0, h0, x1, y1, h1, col, tip) => {
+    const cx = (x0 + x1) / 2;
+    return `<path class="sk-flow" d="M${x0},${y0} C${cx},${y0} ${cx},${y1} ${x1},${y1} L${x1},${y1 + h1} C${cx},${y1 + h1} ${cx},${y0 + h0} ${x0},${y0 + h0} Z" fill="${col}"><title>${esc(tip)}</title></path>`;
+  };
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Fluxo da renda">`;
+  flowsLM.forEach(([a, b, v]) => {
+    const h0 = v * kL, h1 = v * kM;
+    svg += rib(xL + bw, a.out, h0, xM, b.in, h1, b.k === 'desp' && a.k === 'def' ? 'var(--critical)' : b.c, `${a.nome} → ${b.nome}: ${fmtBRL2(v)}`);
+    a.out += h0; b.in += h1;
+  });
+  flowsMR.forEach(f => { svg += rib(xM + bw, f.sy, f.sh, xR, f.ty, f.th, '#a85a32', `${f.n.nome}: ${fmtBRL2(f.n.v)} (${pct(f.n.v, D)} das despesas)`); });
+  const lab = (x, yy, anchor, nome, val, h, cls) => {
+    if (h < 28) { const cy = Math.min(Math.max(yy + h / 2, T0 + 6), H - 8); yy = cy - h / 2; }
+    else if (yy + h / 2 + fs2 + 4 > H) { yy = H - 4 - fs2 - h / 2; }
+    if (h >= 28) return `<text x="${x}" y="${yy + h / 2 - 2}" text-anchor="${anchor}" class="sk-t ${cls || ''}" font-size="${fs}">${esc(nome)}</text><text x="${x}" y="${yy + h / 2 + fs2 + 1}" text-anchor="${anchor}" class="sk-v" font-size="${fs2}">${esc(val)}</text>`;
+    return `<text x="${x}" y="${yy + h / 2 + 4}" text-anchor="${anchor}" class="sk-t ${cls || ''}" font-size="${fs2}">${esc(nome)} <tspan class="sk-v">${esc(val)}</tspan></text>`;
+  };
+  left.forEach(n => {
+    svg += `<rect x="${xL}" y="${n.y}" width="${bw}" height="${n.h}" fill="${n.c}" rx="2"><title>${esc(n.nome)}: ${fmtBRL2(n.v)}</title></rect>`;
+    svg += narrow ? lab(xL + bw + 6, n.y + 4, 'start', n.nome, fmtBRL(n.v), 30, n.k === 'def' ? 'sk-neg' : '')
+                  : lab(xL + bw + 8, n.y, 'start', n.nome, `${fmtBRL(n.v)}${n.k === 'renda' ? ' · 100%' : ''}`, Math.max(n.h, 30), n.k === 'def' ? 'sk-neg' : '');
+  });
+  mid.forEach(n => {
+    svg += `<rect x="${xM}" y="${n.y}" width="${bw}" height="${n.h}" fill="${n.c}" rx="2"><title>${esc(n.nome)}: ${fmtBRL2(n.v)}</title></rect>`;
+    svg += lab(xM - 8, n.y, 'end', n.nome, `${fmtBRL(n.v)} · ${pct(n.v, R)}`, n.h);
+  });
+  right.forEach(n => {
+    svg += `<rect x="${xR}" y="${n.y}" width="${bw}" height="${n.h}" fill="${n.outras ? '#c9a38c' : '#a85a32'}" rx="2"><title>${esc(n.nome)}: ${fmtBRL2(n.v)}</title></rect>`;
+    svg += lab(xR - 8, n.y, 'end', n.nome, `${fmtBRL(n.v)} · ${pct(n.v, D)}`, n.h);
+  });
+  return svg + '</svg>';
+}
+function renderSankeys() {
+  const main = document.getElementById('main');
+  const cs = getComputedStyle(main);
+  const W = Math.max(300, Math.min(1100, main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 42));
+  Object.keys(SK).forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = sankeySVG(SK[id], W); });
+}
+let _skT; window.addEventListener('resize', () => { clearTimeout(_skT); _skT = setTimeout(renderSankeys, 150); });
+
 function init() {
   const monthsLabel = REPORT.months.map(m => m.nome.split(' ')[0]).join(', ');
   document.getElementById('subtitle-text').textContent = `Ano fiscal ${REPORT.ano.fiscal_year_label} · meses com dados: ${monthsLabel} 2026 · atualizado até ${brDate(REPORT.today)}`;
@@ -1032,6 +1151,7 @@ function init() {
   yearDiv.innerHTML = yearPanelHTML(REPORT.ano);
   mainEl.appendChild(yearDiv);
   setupYearChart(REPORT.ano);
+  renderSankeys();
 
   const lastIdx = REPORT.months.length - 1;
   document.querySelectorAll('.month-panel')[lastIdx].classList.add('active');
