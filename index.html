@@ -2,8 +2,8 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="versao" content="2026-12-06 15:21 (America/Sao_Paulo)">
-<!-- versao: 2026-12-06 15:21 -->
+<meta name="versao" content="2026-12-06 15:26 (America/Sao_Paulo)">
+<!-- versao: 2026-12-06 15:26 -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pessoal - Planejamento financeiro</title>
 <meta name="apple-mobile-web-app-title" content="Pessoal - Planejamento financeiro">
@@ -229,10 +229,11 @@ const TOTAL_TABS = REPORT.months.length + 1; // + Visão do Ano
 
 function buildTabs() {
   const tabsEl = document.getElementById('tabs');
-  const monthShort = { 'Abril 2026':'Abril', 'Maio 2026':'Maio', 'Junho 2026':'Junho', 'Julho 2026':'Julho', 'Agosto 2026':'Agosto', 'Setembro 2026':'Setembro' };
+  const tabLabel = (nome) => { const [mes, ano] = nome.split(' '); return mes.slice(0, 3) + '-' + String(ano).slice(-2); };
   REPORT.months.forEach((m, i) => {
     const btn = document.createElement('button');
-    btn.textContent = monthShort[m.nome] || m.nome;
+    btn.textContent = tabLabel(m.nome);
+    btn.title = m.nome;
     if (m.is_current) {
       const badge = document.createElement('span');
       badge.className = 'badge';
